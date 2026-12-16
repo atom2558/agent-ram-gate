@@ -51,6 +51,40 @@ Run a fast, non-blocking check inside a hook (exits `0` if admitted, `2` if over
 agent-ram-gate check --profile cli_agent --quiet
 ```
 
+## Share one gate across CI workers
+
+On a single host, configure both jobs with the same `AGENT_RAM_GATE_DIR` on a writable local volume and the same memory cap. Use a private directory for this demo. Save this as `gate-worker.py` and run `python gate-worker.py build` and `python gate-worker.py test` in separate jobs using the same settings. The estimates are reservations; the demo commands do not allocate those amounts of RAM.
+
+```python
+import os
+import subprocess
+import sys
+
+workers = {
+    "build": ("heavy_cmd", "1.6", "import time; time.sleep(5); print('build finished')"),
+    "test": ("light_subagent", "0.8", "print('tests finished')"),
+}
+profile, estimate, code = workers[sys.argv[1]]
+gate = [sys.executable, "-m", "agent_ram_gate"]
+options = ["--profile", profile, "--est-gb", estimate]
+env = dict(os.environ)
+
+probe = subprocess.run(gate + ["check", *options, "--quiet"], env=env)
+if probe.returncode == 2:
+    print("Not admitted yet; inspecting the gate before queuing.", flush=True)
+    subprocess.run(gate + ["explain", *options], env=env, check=True)
+else:
+    probe.check_returncode()
+
+subprocess.run(
+    gate + ["run", *options, "--timeout", "30", "--", sys.executable, "-c", code],
+    env=env,
+    check=True,
+)
+```
+
+With about 2 GiB of headroom under the cap, start the build first. The test's `check` can exit 2 because both estimates do not fit. `explain` shows the active reservations, FIFO queue, and admission reason. The check itself does not reserve RAM or enter the queue; `run` does. Call `agent-ram-gate explain` from either job's environment while the test waits to see it in the queue.
+
 ---
 
 ## Built-in Profiles
