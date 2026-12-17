@@ -1,6 +1,8 @@
 """Kamer96 | pytest tests/test_benchmark.py | Small isolated child processes and SVG."""
 
+import json
 import xml.etree.ElementTree as ET
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -73,6 +75,11 @@ def test_real_allocation_waves_and_reports(tmp_path, monkeypatch):
     assert "| agent-ram-gate | 4 | 0 | 3/3 |" in report
     assert "P95 wait" in report
 
+    scenarios = json.loads(benchmark.format_json(results))["scenarios"]
+    assert [row["name"] for row in scenarios] == ["Ungated stampede", "agent-ram-gate"]
+    assert [(row["peak_mb"], row["breaches"]) for row in scenarios] == [(6, 1), (4, 0)]
+    assert scenarios[1]["p95_wait_sec"] == after.p95_wait_sec
+
     root = ET.parse(output).getroot()
     assert root.tag == "{http://www.w3.org/2000/svg}svg"
     assert root.attrib["role"] == "img"
@@ -91,3 +98,10 @@ def test_worker_failure_aborts_and_preserves_output(tmp_path, monkeypatch):
         benchmark.run_benchmark(workers=1, alloc_mb=1, hold_sec=0.01, svg=output)
     assert output.read_text(encoding="utf-8") == "original"
     assert not list(tmp_path.glob(".ram-bench-*"))
+
+
+@pytest.mark.parametrize("invalid", [float("nan"), float("inf"), -float("inf")])
+def test_json_formatter_rejects_nonfinite_metrics(invalid):
+    row = benchmark.BenchmarkResult("test", 1, 1, 0.01, 1, 1, 0, 1, 0, 0, 100, 0.01)
+    with pytest.raises(ValueError, match="JSON compliant"):
+        benchmark.format_json([replace(row, p95_wait_sec=invalid)])

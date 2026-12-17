@@ -7,6 +7,7 @@ Only acknowledged, simultaneously held payload bytes count toward the peak.
 
 from __future__ import annotations
 
+import json
 import math
 import subprocess
 import sys
@@ -14,6 +15,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
+from dataclasses import asdict
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from xml.sax.saxutils import escape
@@ -195,6 +197,13 @@ def format_markdown(results: list[BenchmarkResult]) -> str:
         ]
     )
     return "\n".join(lines)
+
+
+def format_json(results: list[BenchmarkResult]) -> str:
+    """Serialize the raw scenario metrics as strict JSON."""
+    return json.dumps(
+        {"scenarios": [asdict(row) for row in results]}, allow_nan=False, sort_keys=True
+    )
 
 
 def _chart(results: list[BenchmarkResult]) -> str:

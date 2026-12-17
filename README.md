@@ -16,7 +16,7 @@ When 5–10 agents check available RAM at the same millisecond, every single one
 - **Cross-platform memory backend** — Windows (`GlobalMemoryStatusEx` physical + commit limits), Linux (`/proc/meminfo` `MemAvailable` + `cgroups v2` `memory.max`/`memory.current`), macOS (`sysctl` + `vm_stat` + `memory_pressure`), and Docker/WSL limit awareness.
 - **Anti-thundering-herd ramp-up reservations** — charges estimated memory (`est_gb`) for `rampup_sec` after launch so simultaneous spawns cannot double-spend the same free RAM.
 - **Hook-safe `check` vs queuing `run`** — `check` exits immediately (`0` admitted, `2` denied) so `PreToolUse` hooks never hit client timeouts; `run` queues in FIFO order, renews leases via heartbeat, and releases cleanly on exit.
-- **Built-in diagnostics & reproducible benchmark** — `explain` shows exactly why a job is waiting and which PID holds capacity; `benchmark` runs a safe local before/after comparison and outputs Markdown + SVG.
+- **Built-in diagnostics & reproducible benchmark** — `explain` shows exactly why a job is waiting and which PID holds capacity; `benchmark` runs a safe local before/after comparison and outputs Markdown or JSON, with an optional SVG.
 
 ---
 
@@ -129,6 +129,11 @@ Verify admission control on your own machine with bounded, safe allocations:
 ```bash
 agent-ram-gate benchmark --workers 6 --alloc-mb 48 --hold-sec 0.4 --cap-offset-mb 120 --svg docs/benchmark.svg
 ```
+
+Add `--json` for CI or scripts. The JSON object's `scenarios` array lists the ungated and gated
+waves in order, with numeric metrics including `peak_mb` (MiB), `breaches`, and `p95_wait_sec`
+(seconds). Markdown is the default; `--svg` works with either format. With `--dry-run --json`,
+the command previews `workers` and `payload_mb_per_wave` without launching or writing a chart.
 
 The benchmark spawns isolated child processes that fault real memory pages in two matched waves:
 1. **Ungated stampede** — all workers launch together and exceed the synthetic cap.

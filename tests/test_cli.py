@@ -156,3 +156,32 @@ def test_invalid_config_fails_closed(cli, tmp_path):
     result = cli("check", "--json", expected=2)
     assert not json.loads(result.stdout)["admitted"]
     assert "Traceback" not in result.stderr
+
+
+def test_benchmark_json_reports_both_scenarios(cli, tmp_path):
+    result = cli(
+        "benchmark",
+        "--json",
+        "--workers",
+        "2",
+        "--alloc-mb",
+        "1",
+        "--hold-sec",
+        "0.02",
+        "--cap-offset-mb",
+        "1",
+        "--svg",
+        "example.svg",
+    )
+    before, after = json.loads(result.stdout)["scenarios"]
+    assert (before["peak_mb"], before["breaches"]) == (2, 1)
+    assert (after["peak_mb"], after["breaches"]) == (1, 0)
+    assert 0 <= after["p50_wait_sec"] <= after["p95_wait_sec"]
+    assert after["completed"] == after["workers"] == 2
+    assert (tmp_path / "example.svg").is_file()
+
+
+def test_benchmark_json_dry_run_does_not_write_svg(cli, tmp_path):
+    result = cli("benchmark", "--json", "--dry-run", "--workers", "2", "--svg", "plan.svg")
+    assert json.loads(result.stdout) == {"dry_run": True, "workers": 2, "payload_mb_per_wave": 96}
+    assert not (tmp_path / "plan.svg").exists()
